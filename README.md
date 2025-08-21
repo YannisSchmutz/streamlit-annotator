@@ -20,10 +20,10 @@ A Streamlit application for annotating text with custom labels. This tool allows
 
 ### Setup
 
-1. Clone this repository: (TODO)
+1. Clone this repository:
 ```bash
-git clone https://github.com/yourusername/streamlit-text-annotator.git
-cd streamlit-text-annotator
+git clone git@github.com:YannisSchmutz/streamlit-annotator.git
+cd streamlit-annotator
 ```
 
 2. Create a virtual environment and install Python dependencies:
@@ -72,33 +72,7 @@ By default, the React development server runs on port 3000, and the Streamlit co
 
 ```bash
 cd text_annotator/frontend
-npm run start-3001  # Starts the server on port 3001
-```
-
-Then modify `text_annotator/__init__.py` to use port 3001:
-```python
-# Change this line:
-url="http://localhost:3000",
-# To:
-url="http://localhost:3001",
-```
-
-#### Option 2: Use a custom port
-
-If you need to use a different port:
-
-1. Start the React server with a custom port:
-```bash
-cd text_annotator/frontend
-PORT=8000 npm start  # Replace 8000 with your desired port
-```
-
-2. Modify `text_annotator/__init__.py` to match your port:
-```python
-# Change this line:
-url="http://localhost:3000",
-# To:
-url="http://localhost:8000",  # Replace 8000 with your port
+npm start  # Starts the server on port 3001
 ```
 
 ## Technical Notes
