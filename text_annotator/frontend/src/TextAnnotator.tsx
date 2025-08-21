@@ -329,22 +329,28 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
   return (
     <div style={{ fontFamily: "sans-serif", padding: "10px" }}>
       <div style={{ marginBottom: "10px" }}>
-        <select
-          value={selectedLabel}
-          onChange={(e) => setSelectedLabel(e.target.value)}
-          style={{
-            padding: "5px",
-            marginRight: "10px",
-            borderRadius: "4px",
-            border: "1px solid #ccc",
-          }}
-        >
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", marginBottom: "10px" }}>
           {labels.map((label) => (
-            <option key={label} value={label}>
-              {label}
-            </option>
+            <label key={label} style={{ display: "flex", alignItems: "center", cursor: "pointer" }}>
+              <input
+                type="radio"
+                name="label-selection"
+                value={label}
+                checked={selectedLabel === label}
+                onChange={() => setSelectedLabel(label)}
+                style={{ marginRight: "5px" }}
+              />
+              <span style={{ 
+                padding: "3px 8px", 
+                borderRadius: "4px", 
+                backgroundColor: getColorForLabel(label),
+                border: selectedLabel === label ? "1px solid #666" : "1px solid transparent"
+              }}>
+                {label}
+              </span>
+            </label>
           ))}
-        </select>
+        </div>
         <button
           onClick={addAnnotation}
           // disabled={!selectedText || !selectedLabel}
