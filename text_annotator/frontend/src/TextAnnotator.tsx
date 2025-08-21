@@ -308,18 +308,22 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
 
   // Generate a color for a label
   const getColorForLabel = (label: string): string => {
-    // Simple hash function to generate a color
-    let hash = 0;
+    // For a small set of labels (around 3), use predefined distinct colors
+    const predefinedColors = [
+      "rgba(255, 102, 102, 0.3)",  // Light red
+      "rgba(102, 178, 255, 0.3)",  // Light blue
+      "rgba(102, 255, 102, 0.3)",  // Light green
+      "rgba(255, 178, 102, 0.3)",  // Light orange
+      "rgba(178, 102, 255, 0.3)",  // Light purple
+    ];
+
+    // Create a stable index for the label
+    let index = 0;
     for (let i = 0; i < label.length; i++) {
-      hash = label.charCodeAt(i) + ((hash << 5) - hash);
+      index = (index * 31 + label.charCodeAt(i)) % predefinedColors.length;
     }
 
-    // Convert to RGB with good contrast and light enough to show text
-    const r = ((hash & 0xFF0000) >> 16) % 200 + 55;
-    const g = ((hash & 0x00FF00) >> 8) % 200 + 55;
-    const b = (hash & 0x0000FF) % 200 + 55;
-
-    return `rgba(${r}, ${g}, ${b}, 0.3)`;
+    return predefinedColors[index];
   };
 
   return (
