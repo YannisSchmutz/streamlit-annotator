@@ -39,25 +39,105 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
 
   // Handle text selection
   const handleMouseUp = () => {
+    console.log("handleMouseUp");
+
     const selection = window.getSelection();
+    console.log("selection: ", selection);
     if (!selection || selection.rangeCount === 0 || selection.toString().trim() === "") {
+      console.log("No selection, setting selectedText to null")
       setSelectedText(null);
       return;
     }
 
     const range = selection.getRangeAt(0);
-    const textNode = textRef.current?.firstChild;
+    console.log("range: ", range);
 
-    if (textNode && range.startContainer === textNode && range.endContainer === textNode) {
+    // If there are no annotations yet, use the simple approach
+    if (annotations.length === 0) {
+      const textNode = textRef.current?.firstChild;
+      console.log("textNode (no annotations): ", textNode);
+
+      if (textNode && range.startContainer === textNode && range.endContainer === textNode) {
+        console.log("Going to set selected text (simple case)")
+        setSelectedText({
+          start: range.startOffset,
+          end: range.endOffset,
+        });
+      }
+      return;
+    }
+
+    // If we have annotations, we need to calculate the absolute positions
+    // Get all text nodes within the textRef
+    const textContainer = textRef.current;
+    if (!textContainer) return;
+
+    // Function to get all text nodes within a container
+    const getTextNodes = (node: Node): Node[] => {
+      const textNodes: Node[] = [];
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, null);
+
+      let currentNode: Node | null;
+      while (currentNode = walker.nextNode()) {
+        textNodes.push(currentNode);
+      }
+
+      return textNodes;
+    };
+
+    // Get all text nodes
+    const textNodes = getTextNodes(textContainer);
+    console.log("textNodes: ", textNodes);
+
+    // Create a mapping of nodes to their positions in the original text
+    const nodePositions: { node: Node; start: number; end: number }[] = [];
+    let currentPosition = 0;
+
+    textNodes.forEach(node => {
+      const nodeText = node.textContent || "";
+      nodePositions.push({
+        node,
+        start: currentPosition,
+        end: currentPosition + nodeText.length
+      });
+      currentPosition += nodeText.length;
+    });
+
+    console.log("nodePositions: ", nodePositions);
+
+    // Find the nodes that contain the start and end of the selection
+    const startNode = nodePositions.find(
+      item => item.node === range.startContainer
+    );
+    const endNode = nodePositions.find(
+      item => item.node === range.endContainer
+    );
+
+    console.log("startNode: ", startNode);
+    console.log("endNode: ", endNode);
+
+    if (startNode && endNode) {
+      // Calculate the absolute positions
+      const absoluteStart = startNode.start + range.startOffset;
+      const absoluteEnd = endNode.start + range.endOffset;
+
+      console.log("Going to set selected text (complex case)");
+      console.log("absoluteStart: ", absoluteStart, "absoluteEnd: ", absoluteEnd);
+
       setSelectedText({
-        start: range.startOffset,
-        end: range.endOffset,
+        start: absoluteStart,
+        end: absoluteEnd,
       });
     }
   };
 
   // Add annotation for selected text
   const addAnnotation = () => {
+
+    console.log("Selected text: ", selectedText);
+    console.log("start: ", selectedText?.start, 'end', selectedText?.end);
+    console.log("Selected label: ", selectedLabel);
+
     if (selectedText && selectedLabel) {
       const newAnnotation: Annotation = {
         label: selectedLabel,
@@ -65,21 +145,13 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
         end: selectedText.end,
       };
 
-      // Check for overlapping annotations
-      const isOverlapping = annotations.some(
-        (ann) =>
-          (newAnnotation.start >= ann.start && newAnnotation.start < ann.end) ||
-          (newAnnotation.end > ann.start && newAnnotation.end <= ann.end) ||
-          (newAnnotation.start <= ann.start && newAnnotation.end >= ann.end)
-      );
+      // Add the new annotation and sort by start position
+      setAnnotations([...annotations, newAnnotation].sort((a, b) => a.start - b.start));
 
-      if (!isOverlapping) {
-        setAnnotations([...annotations, newAnnotation].sort((a, b) => a.start - b.start));
-        setSelectedText(null);
-        window.getSelection()?.removeAllRanges();
-      } else {
-        alert("Annotations cannot overlap. Please remove overlapping annotations first.");
-      }
+      // Clear the selection to allow for a new selection
+      window.getSelection()?.removeAllRanges();
+      // Reset selectedText to null to force the user to make a new selection
+      setSelectedText(null);
     }
   };
 
@@ -94,71 +166,116 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
   const renderAnnotatedText = () => {
     if (!text) return null;
 
-    let lastEnd = 0;
-    const elements: JSX.Element[] = [];
+    // Filter annotations to only show those with the currently selected label
+    const filteredAnnotations = annotations.filter(
+      (annotation) => annotation.label === selectedLabel
+    );
 
-    annotations.forEach((annotation, index) => {
-      // Add text before annotation
-      if (annotation.start > lastEnd) {
-        elements.push(
-          <span key={`text-${lastEnd}`}>
-            {text.substring(lastEnd, annotation.start)}
-          </span>
-        );
+    // Create an array of all the points where annotations start or end
+    type Point = { position: number; isStart: boolean; annotationIndex: number };
+    const points: Point[] = [];
+
+    filteredAnnotations.forEach((annotation, index) => {
+      points.push({ position: annotation.start, isStart: true, annotationIndex: index });
+      points.push({ position: annotation.end, isStart: false, annotationIndex: index });
+    });
+
+    // Sort points by position
+    points.sort((a, b) => {
+      if (a.position !== b.position) return a.position - b.position;
+      // If positions are equal, end points come before start points
+      return a.isStart ? 1 : -1;
+    });
+
+    const elements: JSX.Element[] = [];
+    let lastPosition = 0;
+    const activeAnnotations = new Set<number>();
+
+    // Process each point
+    points.forEach((point) => {
+      // Add text segment before this point if needed
+      if (point.position > lastPosition) {
+        const segment = text.substring(lastPosition, point.position);
+
+        if (activeAnnotations.size === 0) {
+          // No active annotations, render as plain text
+          elements.push(
+            <span key={`text-${lastPosition}`}>
+              {segment}
+            </span>
+          );
+        } else {
+          // Text is part of one or more annotations
+          // For simplicity, we'll use the first active annotation's style
+          const firstActiveIndex = Array.from(activeAnnotations)[0];
+          const annotation = filteredAnnotations[firstActiveIndex];
+
+          elements.push(
+            <mark
+              key={`text-${lastPosition}-${firstActiveIndex}`}
+              style={{
+                backgroundColor: getColorForLabel(annotation.label),
+                padding: "0 2px",
+                borderRadius: "2px",
+                position: "relative",
+              }}
+            >
+              {segment}
+              {/* Only show label if this is the start of the annotation */}
+              {lastPosition === annotation.start && (
+                <span
+                  style={{
+                    position: "absolute",
+                    top: "-18px",
+                    left: 0,
+                    fontSize: "10px",
+                    backgroundColor: getColorForLabel(annotation.label),
+                    padding: "0 4px",
+                    borderRadius: "2px",
+                  }}
+                >
+                  {annotation.label}
+                </span>
+              )}
+              {/* Only show remove button if this is the start of the annotation */}
+              {lastPosition === annotation.start && (
+                <button
+                  onClick={() => removeAnnotation(firstActiveIndex)}
+                  style={{
+                    position: "absolute",
+                    top: "-18px",
+                    right: 0,
+                    fontSize: "10px",
+                    backgroundColor: "#ff4d4d",
+                    color: "white",
+                    border: "none",
+                    borderRadius: "2px",
+                    cursor: "pointer",
+                    padding: "0 4px",
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </mark>
+          );
+        }
       }
 
-      // Add annotated text
-      elements.push(
-        <mark
-          key={`annotation-${index}`}
-          style={{
-            backgroundColor: getColorForLabel(annotation.label),
-            padding: "0 2px",
-            borderRadius: "2px",
-            position: "relative",
-          }}
-        >
-          {text.substring(annotation.start, annotation.end)}
-          <span
-            style={{
-              position: "absolute",
-              top: "-18px",
-              left: 0,
-              fontSize: "10px",
-              backgroundColor: getColorForLabel(annotation.label),
-              padding: "0 4px",
-              borderRadius: "2px",
-            }}
-          >
-            {annotation.label}
-          </span>
-          <button
-            onClick={() => removeAnnotation(index)}
-            style={{
-              position: "absolute",
-              top: "-18px",
-              right: 0,
-              fontSize: "10px",
-              backgroundColor: "#ff4d4d",
-              color: "white",
-              border: "none",
-              borderRadius: "2px",
-              cursor: "pointer",
-              padding: "0 4px",
-            }}
-          >
-            ×
-          </button>
-        </mark>
-      );
+      // Update active annotations
+      if (point.isStart) {
+        activeAnnotations.add(point.annotationIndex);
+      } else {
+        activeAnnotations.delete(point.annotationIndex);
+      }
 
-      lastEnd = annotation.end;
+      lastPosition = point.position;
     });
 
     // Add remaining text
-    if (lastEnd < text.length) {
+    if (lastPosition < text.length) {
       elements.push(
-        <span key={`text-${lastEnd}`}>{text.substring(lastEnd)}</span>
+        <span key={`text-${lastPosition}`}>{text.substring(lastPosition)}</span>
       );
     }
 
@@ -202,14 +319,16 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
         </select>
         <button
           onClick={addAnnotation}
-          disabled={!selectedText || !selectedLabel}
+          // disabled={!selectedText || !selectedLabel}
           style={{
             padding: "5px 10px",
-            backgroundColor: selectedText && selectedLabel ? "#4CAF50" : "#ccc",
+            // backgroundColor: selectedText && selectedLabel ? "#4CAF50" : "#ccc",
+            backgroundColor: "#4CAF50",
             color: "white",
             border: "none",
             borderRadius: "4px",
-            cursor: selectedText && selectedLabel ? "pointer" : "not-allowed",
+            // cursor: selectedText && selectedLabel ? "pointer" : "not-allowed",
+            cursor: "pointer",
           }}
         >
           Add Annotation
@@ -235,6 +354,7 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
       {selectedText && (
         <div style={{ marginTop: "10px", fontSize: "12px", color: "#666" }}>
           Selected text: "{text.substring(selectedText.start, selectedText.end)}"
+          Start: {selectedText.start}, End: {selectedText.end}
         </div>
       )}
     </div>
