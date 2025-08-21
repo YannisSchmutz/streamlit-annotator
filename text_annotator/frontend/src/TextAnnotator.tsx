@@ -190,16 +190,11 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
   const renderAnnotatedText = () => {
     if (!text) return null;
 
-    // Filter annotations to only show those with the currently selected label
-    const filteredAnnotations = annotations.filter(
-      (annotation) => annotation.label === selectedLabel
-    );
-
     // Create an array of all the points where annotations start or end
     type Point = { position: number; isStart: boolean; annotationIndex: number };
     const points: Point[] = [];
 
-    filteredAnnotations.forEach((annotation, index) => {
+    annotations.forEach((annotation, index) => {
       points.push({ position: annotation.start, isStart: true, annotationIndex: index });
       points.push({ position: annotation.end, isStart: false, annotationIndex: index });
     });
@@ -232,7 +227,7 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
           // Text is part of one or more annotations
           // For simplicity, we'll use the first active annotation's style
           const firstActiveIndex = Array.from(activeAnnotations)[0];
-          const annotation = filteredAnnotations[firstActiveIndex];
+          const annotation = annotations[firstActiveIndex];
 
           elements.push(
             <mark
