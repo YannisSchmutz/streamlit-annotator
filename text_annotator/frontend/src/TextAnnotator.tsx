@@ -91,16 +91,38 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
 
     // Create a mapping of nodes to their positions in the original text
     const nodePositions: { node: Node; start: number; end: number }[] = [];
-    let currentPosition = 0;
 
+    // We need to find the position of each text node in the original text
     textNodes.forEach(node => {
       const nodeText = node.textContent || "";
-      nodePositions.push({
-        node,
-        start: currentPosition,
-        end: currentPosition + nodeText.length
-      });
-      currentPosition += nodeText.length;
+      if (nodeText.length === 0) return;
+
+      // Find where this text appears in the original text
+      // We need to handle the case where the same text appears multiple times
+      let searchStartIndex = 0;
+      let found = false;
+
+      while (!found && searchStartIndex < text.length) {
+        const index = text.indexOf(nodeText, searchStartIndex);
+        if (index === -1) break;
+
+        // Check if this position is already covered by another node
+        const isPositionCovered = nodePositions.some(pos => 
+          (index >= pos.start && index < pos.end) || 
+          (index + nodeText.length > pos.start && index + nodeText.length <= pos.end)
+        );
+
+        if (!isPositionCovered) {
+          nodePositions.push({
+            node,
+            start: index,
+            end: index + nodeText.length
+          });
+          found = true;
+        } else {
+          searchStartIndex = index + 1;
+        }
+      }
     });
 
     console.log("nodePositions: ", nodePositions);
@@ -123,6 +145,8 @@ const TextAnnotator: React.FC<TextAnnotatorProps> = (props) => {
 
       console.log("Going to set selected text (complex case)");
       console.log("absoluteStart: ", absoluteStart, "absoluteEnd: ", absoluteEnd);
+      console.log("Selected text: ", text.substring(absoluteStart, absoluteEnd));
+      console.log("Original selection text: ", selection.toString());
 
       setSelectedText({
         start: absoluteStart,
